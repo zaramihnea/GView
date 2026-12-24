@@ -279,7 +279,6 @@ if(NOT DEFINED CMAKE_TESTING_ENABLED)
     add_subdirectory(Types/DOC)
     add_subdirectory(Types/JPG)
     add_subdirectory(Types/PNG)
-    add_subdirectory(Types/GIF)
     add_subdirectory(Types/XML)
     if (NOT EMSCRIPTEN) # podofo, openjpeg, tiff and jbig2dec are not built for wasm32-emscripten
         add_subdirectory(Types/PDF)
