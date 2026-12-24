@@ -417,7 +417,26 @@ static void TestMalformedDoesNotCrash()
     gifGarbage.Parse(ViewOf(garbage));
     gifGarbage.Decode(ViewOf(garbage));
 
-    CHECK_TRUE(true);
+    // Truncated global color table: Parse must keep going far enough to record the missing trailer / frames.
+    std::vector<uint8> truncatedGct = { 'G', 'I', 'F', '8', '9', 'a', 2, 0, 2, 0, 0x80, 0, 0, 0xFF, 0x00 };
+    GIFFile gifTruncGct;
+    CHECK_TRUE(gifTruncGct.Parse(ViewOf(truncatedGct)));
+    CHECK_TRUE(!gifTruncGct.hasTrailer);
+    CHECK_TRUE(gifTruncGct.frames.empty());
+    bool sawTruncatedTable = false;
+    bool sawMissingTrailer = false;
+    bool sawNoFrames       = false;
+    for (const auto& warning : gifTruncGct.warnings) {
+        if (warning.find("Truncated global color table") != std::string::npos)
+            sawTruncatedTable = true;
+        if (warning.find("Missing GIF trailer") != std::string::npos)
+            sawMissingTrailer = true;
+        if (warning.find("No image frames") != std::string::npos)
+            sawNoFrames = true;
+    }
+    CHECK_TRUE(sawTruncatedTable);
+    CHECK_TRUE(sawMissingTrailer);
+    CHECK_TRUE(sawNoFrames);
 }
 
 int main()

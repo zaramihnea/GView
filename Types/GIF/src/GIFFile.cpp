@@ -95,6 +95,7 @@ GIFFile::GIFFile()
     loopCount               = 0;
     totalDurationCs         = 0;
     hasTrailer              = false;
+    tooManyFrames           = false;
     decoded                 = false;
     memset(&screen, 0, sizeof(screen));
 }
@@ -111,6 +112,7 @@ bool GIFFile::Parse(BufferView buf)
     loopCount               = 0;
     totalDurationCs         = 0;
     hasTrailer              = false;
+    tooManyFrames           = false;
     frames.clear();
     blocks.clear();
     comments.clear();
@@ -148,6 +150,7 @@ bool GIFFile::Parse(BufferView buf)
     if (screen.width > MAX_GIF_DIMENSION || screen.height > MAX_GIF_DIMENSION)
         warnings.push_back("Logical screen is larger than the decoder limit.");
 
+    bool colorTableComplete = true;
     if (screen.packed & 0x80) {
         hasGlobalColorTable     = true;
         globalColorTableEntries = 2U << (screen.packed & 7);
@@ -156,8 +159,7 @@ bool GIFFile::Parse(BufferView buf)
         if (!reader.Skip((uint32) globalColorTableSize)) {
             warnings.push_back("Truncated global color table.");
             globalColorTableSize = reader.size - globalColorTableOffset;
-            blocks.push_back({ globalColorTableOffset, globalColorTableSize, "Global Color Table" });
-            return true;
+            colorTableComplete   = false;
         }
         blocks.push_back({ globalColorTableOffset, globalColorTableSize, "Global Color Table" });
     }
@@ -167,8 +169,9 @@ bool GIFFile::Parse(BufferView buf)
     uint8 pendingDisposal    = 0;
     uint8 pendingTransparent = 0;
     bool pendingHasTrans     = false;
+    uint32 parsedFrameCount  = 0;
 
-    while (reader.Remaining() > 0) {
+    while (colorTableComplete && reader.Remaining() > 0) {
         if (blocks.size() >= MAX_GIF_BLOCKS) {
             warnings.push_back("Stopped parsing after too many blocks.");
             break;
@@ -241,7 +244,9 @@ bool GIFFile::Parse(BufferView buf)
 
             frame.offset = blockOffset;
             frame.size   = reader.pos - blockOffset;
+            parsedFrameCount++;
             if (frames.size() >= MAX_GIF_FRAMES) {
+                tooManyFrames = true;
                 warnings.push_back("Stopped recording frames after the maximum frame count.");
             } else {
                 frames.push_back(frame);
@@ -249,7 +254,7 @@ bool GIFFile::Parse(BufferView buf)
             }
 
             LocalString<64> name;
-            name.Format("Frame #%u", (uint32) frames.size());
+            name.Format("Frame #%u", parsedFrameCount);
             blocks.push_back({ blockOffset, frame.size, name.GetText() });
             continue;
         }
@@ -371,6 +376,17 @@ bool GIFFile::Decode(BufferView buf)
         return false;
     if (screen.width > MAX_GIF_DIMENSION || screen.height > MAX_GIF_DIMENSION)
         return false;
+    if (tooManyFrames) {
+        warnings.push_back("Refusing to decode a GIF with more frames than the safety limit.");
+        return false;
+    }
+
+    const uint64 canvasBytes  = (uint64) screen.width * (uint64) screen.height * 4ULL;
+    const uint64 budgetFrames = frames.empty() ? 1ULL : (uint64) frames.size();
+    if (canvasBytes == 0 || canvasBytes > MAX_DECODE_BYTES / budgetFrames) {
+        warnings.push_back("Refusing to decode a GIF whose frames would exceed the memory budget.");
+        return false;
+    }
 
     int width             = 0;
     int height            = 0;

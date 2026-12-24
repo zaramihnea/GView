@@ -54,8 +54,9 @@ GVIEW_PLUGIN_ENTRY_POINTS
 
         uint8 bookmark = 1;
         for (const auto& frame : gif->frames) {
-            if (bookmark <= 9)
-                settings.AddBookmark(bookmark, frame.offset);
+            if (bookmark > 9)
+                break;
+            settings.AddBookmark(bookmark, frame.offset);
             bookmark++;
         }
 

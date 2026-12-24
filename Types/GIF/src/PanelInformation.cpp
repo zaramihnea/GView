@@ -35,7 +35,7 @@ void Panels::Information::UpdateGeneralInformation()
     if (gif->screen.pixelAspectRatio == 0)
         general->AddItem({ "Pixel Aspect Ratio", "Not specified" });
     else
-        general->AddItem({ "Pixel Aspect Ratio", tempStr.Format("%u ((N+15)/64)", gif->screen.pixelAspectRatio) });
+        general->AddItem({ "Pixel Aspect Ratio", tempStr.Format("%.4g (N=%u)", (gif->screen.pixelAspectRatio + 15.0) / 64.0, gif->screen.pixelAspectRatio) });
 
     general->AddItem({ "Frames", n.ToDec(static_cast<uint64>(gif->frames.size())) });
     if (gif->hasLoopCount) {

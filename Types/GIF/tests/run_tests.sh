@@ -18,6 +18,7 @@ if [ -z "$BIN_DIR" ]; then
     fi
 fi
 
+mkdir -p "$BUILD_DIR"
 OUT="$BUILD_DIR/gif_plugin_tests"
 SAN_FLAGS=""
 if [ "${GIF_TEST_SANITIZE:-0}" = "1" ]; then

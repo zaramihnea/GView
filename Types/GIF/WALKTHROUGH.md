@@ -185,7 +185,7 @@ What stb_image does for us, which we then hand to AppCUI:
 
 The plugin then:
 
-1. Rejects a zero or huge canvas before calling the decoder (`STBI_MAX_DIMENSIONS` is also set to 8192 in `stb_image_impl.cpp`).
+1. Rejects a zero or huge canvas, more than `MAX_GIF_FRAMES` frames, or a canvas×frame product above `MAX_DECODE_BYTES`, before calling the decoder (`STBI_MAX_DIMENSIONS` is also set to 8192 in `stb_image_impl.cpp`).
 2. For each frame, `Image::Create(width, height)` allocates the AppCUI pixel matrix.
 3. For each pixel, `Pixel(r, g, b)` writes BGRA, then `Alpha` is copied from the decoder.
 4. Frees the stb buffers with `stbi_image_free`.
@@ -223,7 +223,7 @@ Rows shown:
 - color resolution (`((packed >> 4) & 7) + 1` bits)
 - sort flag
 - background color index
-- pixel aspect ratio (`0` means unspecified; otherwise the GIF formula is `(N+15)/64`)
+- pixel aspect ratio (`0` means unspecified; otherwise the displayed value is `(N+15)/64`)
 - frame count
 - loop count (0 means loop forever, Netscape convention)
 - total duration in milliseconds (`delay` is stored in centiseconds, so multiply by 10)

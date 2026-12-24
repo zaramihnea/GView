@@ -15,6 +15,7 @@ namespace Type
         constexpr uint32 MAX_GIF_BLOCKS    = 8192;
         constexpr uint32 MAX_GIF_DIMENSION = 8192;
         constexpr uint32 MAX_COMMENT_BYTES = 64 * 1024;
+        constexpr uint64 MAX_DECODE_BYTES  = 256ULL * 1024 * 1024;
 
         constexpr uint8 GIF_IMAGE_SEPARATOR = 0x2C;
         constexpr uint8 GIF_EXTENSION       = 0x21;
@@ -67,6 +68,7 @@ namespace Type
             uint16 loopCount;
             uint32 totalDurationCs;
             bool hasTrailer;
+            bool tooManyFrames;
             std::vector<Frame> frames;
             std::vector<Block> blocks;
             std::vector<std::string> comments;
