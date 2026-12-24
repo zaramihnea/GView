@@ -2,7 +2,7 @@
 
 This document explains the GIF type plugin in plain language, file by file, so the implementation can be defended orally. The plugin follows the same layout as `Types/JPG`, `Types/BMP`, and `Types/ICO`.
 
-GView opens a file, asks every type plugin `Validate()`, and if the GIF plugin accepts the bytes it creates a `GIFFile`, then calls `PopulateWindow()`. That function parses the file, registers the Image Viewer and Buffer Viewer, and adds two panels.
+GView opens a file, asks every type plugin `Validate(buf, extension)`, and if the GIF plugin accepts the bytes it creates a `GIFFile`, then calls `PopulateWindow()`. That function parses the file, registers the Image Viewer and Buffer Viewer, and adds two panels.
 
 ---
 
@@ -130,6 +130,10 @@ Writes the plugin's INI keys:
 
 GView's magic matcher reads those hex bytes, same as JPG's `magic:FF D8`.
 
+### `RegisterPlugin`
+
+Empty, like JPG and ICO. BMP registers HDF predicates; GIF does not need that for this assignment. The export is still required so `GVIEW_STATIC_PLUGINS` / static linking can find the plugin.
+
 ---
 
 ## 5. `src/GIFFile.cpp` — parser and decoder
@@ -138,7 +142,7 @@ GView's magic matcher reads those hex bytes, same as JPG's `magic:FF D8`.
 
 The anonymous namespace at the top of the file contains a tiny `Reader`:
 
-- `ReadU8` / `ReadU16` / `ReadBytes` / `Skip` all fail if fewer bytes remain than requested.
+- `ReadU8` / `ReadU16` / `ReadBytes` / `Skip` all fail if fewer bytes remain than requested. The reader stores the buffer length as `size_t`, matching `BufferView::GetLength()`.
 - `SkipSubBlocks` walks the GIF sub-block chain. Each step consumes at least the length byte, so a hostile file cannot make the loop spin without advancing. If a sub-block claims more bytes than remain, the function returns false.
 
 Every field in `Parse()` is read through this reader. There is no raw pointer arithmetic on unchecked offsets.
@@ -185,7 +189,7 @@ What stb_image does for us, which we then hand to AppCUI:
 
 The plugin then:
 
-1. Rejects a zero or huge canvas before calling the decoder (`STBI_MAX_DIMENSIONS` is also set to 8192 in `stb_image_impl.cpp`).
+1. Rejects a zero or huge canvas, and a buffer longer than `INT_MAX`, before calling the decoder (`STBI_MAX_DIMENSIONS` is also set to 8192 in `stb_image_impl.cpp`).
 2. For each frame, `Image::Create(width, height)` allocates the AppCUI pixel matrix.
 3. For each pixel, `Pixel(r, g, b)` writes BGRA, then `Alpha` is copied from the decoder.
 4. Frees the stb buffers with `stbi_image_free`.
@@ -277,8 +281,10 @@ The test file contains a tiny GIF writer (literal-only LZW) so the suite does no
 
 - GIF87a 2×2, exact BGRA/RGBA pixels
 - GIF89a animation with delays, transparency, Netscape loop count, comment
-- disposal method 2 (restore to background)
+- disposal method 2 (restore to background) and disposal method 3 (restore to previous)
 - interlaced frame, exact pixels
+- local color table overriding the global color table
+- canvas larger than `MAX_GIF_DIMENSION`
 - truncated, zero-dimension, bad LZW, missing trailer, and garbage inputs (must not crash)
 
 Set `GIF_TEST_SANITIZE=1` to rebuild the same tests with ASan and UBSan.

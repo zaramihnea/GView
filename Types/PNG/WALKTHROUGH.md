@@ -70,6 +70,7 @@ constexpr uint8 SIGNATURE[8] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A 
 constexpr uint32 CHUNK_OVERHEAD = 12;          // 4 length + 4 type + 4 CRC
 constexpr uint32 MAX_CHUNK_LENGTH = 0x7FFFFFFF;
 constexpr uint32 MAX_TEXT_OUTPUT_SIZE = 1024 * 1024;
+constexpr uint32 MAX_PNG_DIMENSION = 16384;
 ```
 
 `MatchesSignature` returns false when the buffer is shorter than 8 bytes, then compares the first 8 bytes with `memcmp`. That is the whole of `Validate`.
@@ -221,7 +222,7 @@ Reset all fields, then:
 | 11    | Filter method (must be 0) |
 | 12    | Interlace: 0 none, 1 Adam7 |
 
-Illegal width/height/bit-depth/color-type combinations become issues. We still keep the values so the panel can show what the file claimed.
+Illegal width/height/bit-depth/color-type combinations become issues. Width or height above `MAX_PNG_DIMENSION` (16384) is also an issue. We still keep the values so the panel can show what the file claimed.
 
 ### 5.4 Other chunks
 
@@ -258,8 +259,9 @@ This plugin therefore calls **libpng directly**:
 
 1. `png_image_begin_read_from_memory`
 2. set `image.format = PNG_FORMAT_BGRA` (matches `Pixel`: Blue, Green, Red, Alpha)
-3. `img.Create(width, height)`
-4. `png_image_finish_read` into `img.GetPixelsBuffer()`
+3. reject a zero canvas or a width/height above `MAX_PNG_DIMENSION`
+4. `img.Create(width, height)`
+5. `png_image_finish_read` into `img.GetPixelsBuffer()`
 
 That path handles grayscale, palette, alpha, 16-bit, and Adam7. On WebAssembly libpng is not linked, so we fall back to `img.Create(buf)`. AppCUI’s WebAssembly build stubs PNG decoding and returns failure, so that fallback cannot over-read RGB pixels.
 
@@ -324,6 +326,6 @@ Chunks panel holds a `Reference<WindowInterface>` and calls `win->GetCurrentView
 
 ## 8. Tests
 
-`PNGTests` builds real PNGs with libpng (RGB, RGBA, gray, gray+alpha, palette+tRNS, Adam7, metadata) and checks parser fields plus decoded pixels.
+`PNGTests` builds real PNGs with libpng (RGB, RGBA, gray, gray+alpha, palette+tRNS, 16-bit RGB, Adam7, metadata) and checks parser fields plus decoded pixels, including BGRA channel order.
 
-Hostile cases: empty, short, bad signature, truncated header/payload, lengths `0xFFFFFFFF` and `0x80000000`, bad CRC, missing IHDR, missing IEND, zero-length ancillary chunk, trailing bytes, random fuzz. The requirement is: **no crash, no hang, issues reported**.
+Hostile cases: empty, short, bad signature, truncated header/payload, lengths `0xFFFFFFFF` and `0x80000000`, bad CRC, missing IHDR, missing IEND, zero-length ancillary chunk, trailing bytes, zero dimensions, dimensions above `MAX_PNG_DIMENSION`, random fuzz. The requirement is: **no crash, no hang, issues reported**.

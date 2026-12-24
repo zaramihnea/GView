@@ -132,6 +132,8 @@ static void ParseIHDR(PNGFile& png, const uint8* data, uint32 length, Chunk& chu
 
     if (png.width == 0 || png.height == 0)
         png.issues.push_back("IHDR width or height is zero");
+    if (png.width > MAX_PNG_DIMENSION || png.height > MAX_PNG_DIMENSION)
+        png.issues.push_back("IHDR width or height exceeds the decoder limit");
     if (png.compression != 0)
         png.issues.push_back("IHDR compression method is not 0");
     if (png.filter != 0)
@@ -708,7 +710,7 @@ bool PNGFile::DecodeToImage(BufferView buf, Image& img)
     CHECK(png_image_begin_read_from_memory(&image, buf.GetData(), buf.GetLength()) != 0, false, "Failed to read PNG from memory");
 
     image.format = PNG_FORMAT_BGRA; // matches AppCUI::Graphics::Pixel (Blue, Green, Red, Alpha)
-    if (image.width == 0 || image.height == 0) {
+    if (image.width == 0 || image.height == 0 || image.width > MAX_PNG_DIMENSION || image.height > MAX_PNG_DIMENSION) {
         png_image_free(&image);
         return false;
     }

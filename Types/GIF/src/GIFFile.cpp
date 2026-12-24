@@ -12,14 +12,14 @@ namespace
 {
 struct Reader {
     const uint8* data;
-    uint32 size;
-    uint32 pos;
+    size_t size;
+    size_t pos;
 
     Reader(BufferView buf) : data(buf.GetData()), size(buf.GetLength()), pos(0)
     {
     }
 
-    uint32 Remaining() const
+    size_t Remaining() const
     {
         return (pos < size) ? (size - pos) : 0;
     }
@@ -135,7 +135,7 @@ bool GIFFile::Parse(BufferView buf)
     version[3] = 0;
     blocks.push_back({ 0, 6, "Header" });
 
-    const uint32 lsdOffset = reader.pos;
+    const size_t lsdOffset = reader.pos;
     if (!reader.ReadU16(screen.width) || !reader.ReadU16(screen.height) || !reader.ReadU8(screen.packed) || !reader.ReadU8(screen.backgroundColorIndex) ||
         !reader.ReadU8(screen.pixelAspectRatio)) {
         warnings.push_back("Truncated logical screen descriptor.");
@@ -174,7 +174,7 @@ bool GIFFile::Parse(BufferView buf)
             break;
         }
 
-        const uint32 blockOffset = reader.pos;
+        const size_t blockOffset = reader.pos;
         uint8 marker             = 0;
         if (!reader.ReadU8(marker))
             break;
@@ -366,6 +366,8 @@ bool GIFFile::Decode(BufferView buf)
     decoded = false;
 
     if (buf.GetData() == nullptr || buf.GetLength() < 13)
+        return false;
+    if (buf.GetLength() > 0x7FFFFFFF)
         return false;
     if (screen.width == 0 || screen.height == 0)
         return false;

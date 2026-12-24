@@ -79,10 +79,17 @@ void Panels::Information::RecomputePanelsPositions()
         return;
     }
 
-    const int issuesHeight = (issues->GetItemsCount() + 2 > 8) ? 8 : (int) issues->GetItemsCount() + 2;
-    general->Resize(w, h - issuesHeight);
-    issues->MoveTo(0, h - issuesHeight);
-    issues->Resize(w, issuesHeight);
+    int issuesHeight = (issues->GetItemsCount() + 2 > 8) ? 8 : (int) issues->GetItemsCount() + 2;
+    if (issuesHeight >= h && h > 1)
+        issuesHeight = h / 2;
+    if (issuesHeight < 1)
+        issuesHeight = 1;
+    int generalHeight = h - issuesHeight;
+    if (generalHeight < 1)
+        generalHeight = 1;
+    general->Resize(w, generalHeight);
+    issues->MoveTo(0, generalHeight);
+    issues->Resize(w, h - generalHeight);
 }
 
 void Panels::Information::Update()

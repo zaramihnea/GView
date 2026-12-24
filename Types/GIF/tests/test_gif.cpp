@@ -354,6 +354,102 @@ static void TestInterlaced()
     CHECK_TRUE(PixelEquals(gif.decodedFrames[0].GetPixel(1, 3), 7, 8, 9, 255));
 }
 
+static std::vector<uint8> BuildGifWithLocalPalette()
+{
+    std::vector<uint8> out;
+    const char* version = "GIF89a";
+    out.insert(out.end(), version, version + 6);
+    AppendU16(out, 1);
+    AppendU16(out, 1);
+    out.push_back((uint8) (0x80 | (7 << 4) | 0)); // GCT, 2 entries
+    out.push_back(0);
+    out.push_back(0);
+    // Global palette: red, green
+    out.insert(out.end(), { 255, 0, 0, 0, 255, 0 });
+
+    out.push_back(0x2C);
+    AppendU16(out, 0);
+    AppendU16(out, 0);
+    AppendU16(out, 1);
+    AppendU16(out, 1);
+    out.push_back(0x80); // local color table, 2 entries
+    // Local palette: blue, white — must override the global table
+    out.insert(out.end(), { 0, 0, 255, 255, 255, 255 });
+    out.push_back(2); // LZW min code size
+    AppendSubBlocks(out, EncodeLzw({ 0 }, 2));
+    out.push_back(0x3B);
+    return out;
+}
+
+static void TestLocalColorTableOverridesGlobal()
+{
+    auto gifBytes = BuildGifWithLocalPalette();
+    GIFFile gif;
+    CHECK_TRUE(gif.Parse(ViewOf(gifBytes)));
+    CHECK_EQ(gif.frames.size(), 1u);
+    CHECK_TRUE(gif.frames[0].hasLocalColorTable);
+    CHECK_EQ(gif.frames[0].localColorTableEntries, 2);
+    CHECK_TRUE(gif.Decode(ViewOf(gifBytes)));
+    CHECK_EQ(gif.decodedFrames.size(), 1u);
+    CHECK_TRUE(PixelEquals(gif.decodedFrames[0].GetPixel(0, 0), 0, 0, 255, 255));
+    const Pixel& p = gif.decodedFrames[0].GetPixel(0, 0);
+    CHECK_EQ(p.Blue, 255);
+    CHECK_EQ(p.Green, 0);
+    CHECK_EQ(p.Red, 0);
+}
+
+static void TestDisposalPrevious()
+{
+    std::vector<std::vector<uint8>> palette = { { 255, 0, 0 }, { 0, 255, 0 }, { 0, 0, 255 }, { 0, 0, 0 } };
+
+    FrameSpec first;
+    first.width    = 2;
+    first.height   = 2;
+    first.disposal = 1;
+    first.indices  = { 0, 0, 0, 0 };
+
+    FrameSpec second;
+    second.left     = 0;
+    second.top      = 0;
+    second.width    = 1;
+    second.height   = 1;
+    second.disposal = 3;
+    second.indices  = { 1 };
+
+    FrameSpec third;
+    third.left     = 1;
+    third.top      = 1;
+    third.width    = 1;
+    third.height   = 1;
+    third.disposal = 1;
+    third.indices  = { 2 };
+
+    auto gifBytes = BuildGif("GIF89a", 2, 2, palette, 0, { first, second, third }, false, 0, nullptr, true);
+
+    GIFFile gif;
+    CHECK_TRUE(gif.Parse(ViewOf(gifBytes)));
+    CHECK_EQ(gif.frames.size(), 3u);
+    CHECK_EQ(gif.frames[1].disposal, 3);
+    CHECK_TRUE(gif.Decode(ViewOf(gifBytes)));
+    CHECK_EQ(gif.decodedFrames.size(), 3u);
+    CHECK_TRUE(PixelEquals(gif.decodedFrames[1].GetPixel(0, 0), 0, 255, 0, 255));
+    CHECK_TRUE(PixelEquals(gif.decodedFrames[2].GetPixel(0, 0), 255, 0, 0, 255));
+    CHECK_TRUE(PixelEquals(gif.decodedFrames[2].GetPixel(1, 1), 0, 0, 255, 255));
+}
+
+static void TestHugeCanvasIsRejected()
+{
+    std::vector<std::vector<uint8>> palette = { { 255, 0, 0 }, { 0, 255, 0 } };
+    auto gifBytes                           = BuildGif("GIF87a", (uint16) (MAX_GIF_DIMENSION + 1), 1, palette, 0, {}, false, 0, nullptr, true);
+    GIFFile gif;
+    CHECK_TRUE(gif.Parse(ViewOf(gifBytes)));
+    bool sawLimit = false;
+    for (const auto& warning : gif.warnings)
+        sawLimit = sawLimit || warning.find("decoder limit") != std::string::npos;
+    CHECK_TRUE(sawLimit);
+    CHECK_TRUE(!gif.Decode(ViewOf(gifBytes)));
+}
+
 static void TestMalformedDoesNotCrash()
 {
     const std::vector<std::vector<uint8>> samples = {
@@ -426,6 +522,9 @@ int main()
     TestAnimatedGif89a();
     TestDisposalBackground();
     TestInterlaced();
+    TestLocalColorTableOverridesGlobal();
+    TestDisposalPrevious();
+    TestHugeCanvasIsRejected();
     TestMalformedDoesNotCrash();
 
     if (gFailures != 0) {

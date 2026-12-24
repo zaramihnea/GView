@@ -493,6 +493,44 @@ int main()
         CHECK_TEST(!png.HasIssueContaining("bit depth is invalid"), "Invalid color type does not also report a bit-depth error");
     }
 
+    // 16-bit RGB: libpng must down-convert into 8-bit BGRA pixels
+    {
+        std::vector<uint8> rgb16 = { 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00,
+                                     0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00 };
+        auto png16               = EncodePng(W, H, PNG_COLOR_TYPE_RGB, 16, rgb16, false, {}, {}, false);
+        PNGFile png;
+        CHECK_TEST(ParseBytes(png16.bytes, png) && png.bitDepth == 16 && png.colorType == 2, "Parse 16-bit RGB PNG");
+        Image img;
+        CHECK_TEST(PNGFile::DecodeToImage(BufferView(png16.bytes.data(), png16.bytes.size()), img), "Decode 16-bit RGB PNG");
+        Pixel p = img.GetPixel(0, 0);
+        CHECK_TEST(p.Red == 255 && p.Green == 0 && p.Blue == 0, "Decode 16-bit RGB pixel (0,0) is red");
+        CHECK_TEST(p.Blue == 0 && p.Green == 0 && p.Red == 255, "16-bit decode stores BGRA channel order");
+    }
+
+    // Zero dimensions
+    {
+        auto bad = pngRgb.bytes;
+        WriteU32BE(bad, 16, 0); // IHDR width
+        RecalcChunkCrc(bad, 8);
+        PNGFile png;
+        ParseBytes(bad, png);
+        CHECK_TEST(png.HasIssueContaining("width or height is zero"), "Zero IHDR width is reported");
+        Image img;
+        CHECK_TEST(!PNGFile::DecodeToImage(BufferView(bad.data(), bad.size()), img), "Zero-width PNG is not decoded");
+    }
+
+    // Huge dimensions must be rejected before allocating a pixel matrix
+    {
+        auto bad = pngRgb.bytes;
+        WriteU32BE(bad, 16, MAX_PNG_DIMENSION + 1);
+        RecalcChunkCrc(bad, 8);
+        PNGFile png;
+        ParseBytes(bad, png);
+        CHECK_TEST(png.HasIssueContaining("exceeds the decoder limit"), "Huge IHDR width is reported");
+        Image img;
+        CHECK_TEST(!PNGFile::DecodeToImage(BufferView(bad.data(), bad.size()), img), "Huge PNG is not decoded");
+    }
+
     // Random / fuzz data: must not crash
     {
         uint32 seed = 0xC0FFEEu;

@@ -17,6 +17,7 @@ namespace Type
         constexpr uint32 CHUNK_OVERHEAD       = 12; // length + type + crc
         constexpr uint32 MAX_CHUNK_LENGTH     = 0x7FFFFFFF;
         constexpr uint32 MAX_TEXT_OUTPUT_SIZE = 1024 * 1024; // 1 MiB cap against zip bombs
+        constexpr uint32 MAX_PNG_DIMENSION    = 16384;
 
         inline bool MatchesSignature(BufferView buf)
         {
