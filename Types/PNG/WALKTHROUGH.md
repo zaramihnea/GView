@@ -261,7 +261,7 @@ This plugin therefore calls **libpng directly**:
 3. `img.Create(width, height)`
 4. `png_image_finish_read` into `img.GetPixelsBuffer()`
 
-That path handles grayscale, palette, alpha, 16-bit, and Adam7. On WebAssembly libpng is not linked, so we fall back to `img.Create(buf)`.
+That path handles grayscale, palette, alpha, 16-bit, and Adam7. On WebAssembly libpng is not linked, so we fall back to `img.Create(buf)`. AppCUI’s WebAssembly build stubs PNG decoding and returns failure, so that fallback cannot over-read RGB pixels.
 
 `LoadImageToObject` copies the file the same way JPG/BMP do (`GetEntireFile`, or `CopyEntireFile` if the cache cannot give a contiguous view).
 

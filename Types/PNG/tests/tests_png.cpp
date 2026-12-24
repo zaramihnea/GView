@@ -194,6 +194,25 @@ static void WriteU32BE(std::vector<uint8>& bytes, uint32 offset, uint32 value)
     bytes[offset + 3] = (uint8) value;
 }
 
+static void RecalcChunkCrc(std::vector<uint8>& bytes, uint32 chunkOffset)
+{
+    const uint32 length =
+          ((uint32) bytes[chunkOffset] << 24) | ((uint32) bytes[chunkOffset + 1] << 16) | ((uint32) bytes[chunkOffset + 2] << 8) | bytes[chunkOffset + 3];
+    const uint32 crc = (uint32) crc32(0L, bytes.data() + chunkOffset + 4, 4 + length);
+    WriteU32BE(bytes, chunkOffset + 8 + length, crc);
+}
+
+static std::vector<uint8> MakeChunk(const char* type, const std::vector<uint8>& payload)
+{
+    std::vector<uint8> chunk(12 + payload.size());
+    WriteU32BE(chunk, 0, (uint32) payload.size());
+    memcpy(chunk.data() + 4, type, 4);
+    if (!payload.empty())
+        memcpy(chunk.data() + 8, payload.data(), payload.size());
+    RecalcChunkCrc(chunk, 0);
+    return chunk;
+}
+
 int main()
 {
     const uint32 W = 2;
@@ -444,6 +463,34 @@ int main()
         ParseBytes(trail, png);
         CHECK_TEST(png.hasIEND && png.trailingBytes == 3, "Trailing bytes after IEND are counted");
         CHECK_TEST(png.HasIssueContaining("Trailing data after IEND"), "Trailing data is reported");
+    }
+
+    // Duplicate IHDR must not overwrite the first header
+    {
+        auto dup          = pngRgb.bytes;
+        const uint32 iend = FindChunk(dup, "IEND");
+        std::vector<uint8> payload(dup.begin() + 16, dup.begin() + 29);
+        payload[0]  = 0;
+        payload[1]  = 0;
+        payload[2]  = 0;
+        payload[3]  = 99; // fake width
+        auto second = MakeChunk("IHDR", payload);
+        dup.insert(dup.begin() + iend, second.begin(), second.end());
+        PNGFile png;
+        ParseBytes(dup, png);
+        CHECK_TEST(png.HasIssueContaining("Duplicate IHDR"), "Duplicate IHDR is reported");
+        CHECK_TEST(png.width == W && png.height == H, "Duplicate IHDR does not overwrite the first header");
+    }
+
+    // Invalid color type 1 should not also claim the bit depth is wrong
+    {
+        auto bad       = pngRgb.bytes;
+        bad[8 + 8 + 9] = 1; // IHDR color type
+        RecalcChunkCrc(bad, 8);
+        PNGFile png;
+        ParseBytes(bad, png);
+        CHECK_TEST(png.HasIssueContaining("color type is invalid"), "Invalid color type is reported");
+        CHECK_TEST(!png.HasIssueContaining("bit depth is invalid"), "Invalid color type does not also report a bit-depth error");
     }
 
     // Random / fuzz data: must not crash

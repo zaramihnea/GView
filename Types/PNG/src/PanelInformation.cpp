@@ -159,8 +159,10 @@ void Panels::Information::RecomputePanelsPositions()
     }
 
     int generalHeight = h / 2;
-    if (generalHeight < 8)
-        generalHeight = h;
+    if (generalHeight < 1)
+        generalHeight = 1;
+    if (generalHeight >= h && h > 1)
+        generalHeight = h - 1;
     general->Resize(w, generalHeight);
     issues->MoveTo(0, generalHeight);
     issues->Resize(w, h - generalHeight);

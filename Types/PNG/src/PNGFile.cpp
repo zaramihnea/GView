@@ -156,7 +156,7 @@ static void ParseIHDR(PNGFile& png, const uint8* data, uint32 length, Chunk& chu
         png.issues.push_back("IHDR color type is invalid");
         break;
     }
-    if (!depthOk && png.colorType <= 6)
+    if (!depthOk && (png.colorType == 0 || png.colorType == 2 || png.colorType == 3 || png.colorType == 4 || png.colorType == 6))
         png.issues.push_back("IHDR bit depth is invalid for the color type");
 }
 
@@ -441,8 +441,11 @@ static void ParseITXT(PNGFile& png, const uint8* data, uint32 length, Chunk& chu
 static void ParseKnownChunk(PNGFile& png, Chunk& chunk, const uint8* data)
 {
     if (TypeEquals(chunk.type, "IHDR")) {
-        if (png.hasIHDR)
+        if (png.hasIHDR) {
             png.issues.push_back("Duplicate IHDR chunk");
+            chunk.detail = "Duplicate IHDR";
+            return;
+        }
         ParseIHDR(png, data, chunk.length, chunk);
         return;
     }
